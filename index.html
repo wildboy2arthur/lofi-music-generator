@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lo-Fi 音樂動畫產生器 - ARTHUR CHEN</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+    <!-- Tone.js v14 CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050512;
+            font-family: 'Outfit', sans-serif;
+            color: #ffffff;
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: block;
+        }
+
+        /* UI overlay container */
+        .ui-container {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            width: 90%;
+            max-width: 480px;
+        }
+
+        /* Music status board */
+        .status-board {
+            background: rgba(10, 10, 25, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 10px 20px;
+            width: 100%;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
+            text-align: center;
+            font-size: 14px;
+            font-weight: 300;
+            color: rgba(255, 255, 255, 0.85);
+            transition: all 0.5s ease;
+            opacity: 0;
+            transform: translateY(10px);
+            pointer-events: none;
+        }
+
+        .status-board.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .status-chord {
+            font-weight: 600;
+            color: #ff1493;
+            text-shadow: 0 0 10px rgba(255, 20, 147, 0.4);
+        }
+
+        /* Control Panel Buttons */
+        .controls {
+            display: flex;
+            gap: 16px;
+            background: rgba(10, 10, 25, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 24px;
+            padding: 10px 16px;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            box-shadow: 0 10px 32px 0 rgba(0, 0, 0, 0.5);
+            width: 100%;
+            justify-content: center;
+        }
+
+        .btn {
+            font-family: 'Outfit', sans-serif;
+            font-size: 15px;
+            font-weight: 600;
+            padding: 12px 28px;
+            border-radius: 16px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            outline: none;
+        }
+
+        .btn-generate {
+            background: linear-gradient(135deg, rgba(255, 20, 147, 0.25), rgba(138, 43, 226, 0.25));
+            border: 1px solid rgba(255, 20, 147, 0.5);
+            color: #ffffff;
+            text-shadow: 0 0 8px rgba(255, 20, 147, 0.6);
+            box-shadow: 0 4px 15px rgba(255, 20, 147, 0.15);
+            flex: 1;
+        }
+
+        .btn-generate:hover {
+            background: linear-gradient(135deg, rgba(255, 20, 147, 0.4), rgba(138, 43, 226, 0.4));
+            border-color: rgba(255, 20, 147, 0.8);
+            box-shadow: 0 0 25px rgba(255, 20, 147, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .btn-generate:active {
+            transform: translateY(1px);
+        }
+
+        .btn-stop {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .btn-stop:hover {
+            background: rgba(255, 50, 50, 0.15);
+            border-color: rgba(255, 50, 50, 0.4);
+            color: #ff5555;
+            box-shadow: 0 0 20px rgba(255, 50, 50, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .btn-stop:active {
+            transform: translateY(1px);
+        }
+
+        /* Intro screen before starting */
+        .intro-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 5;
+            background: radial-gradient(circle at center, rgba(10, 10, 25, 0.6) 0%, rgba(5, 5, 15, 0.95) 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 1s ease;
+        }
+
+        .intro-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 3.5rem;
+            font-style: italic;
+            font-weight: 600;
+            background: linear-gradient(to right, #ff1493, #da70d6, #8a2be2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        .intro-subtitle {
+            font-size: 1.1rem;
+            font-weight: 300;
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 40px;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        .pulse-btn {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 600;
+            padding: 16px 40px;
+            border-radius: 50px;
+            border: 1px solid rgba(255, 20, 147, 0.6);
+            background: linear-gradient(135deg, rgba(255, 20, 147, 0.3), rgba(138, 43, 226, 0.3));
+            color: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 0 30px rgba(255, 20, 147, 0.3);
+            transition: all 0.4s ease;
+            animation: pulse 2s infinite alternate;
+        }
+
+        .pulse-btn:hover {
+            box-shadow: 0 0 50px rgba(255, 20, 147, 0.7);
+            transform: scale(1.05);
+            background: linear-gradient(135deg, rgba(255, 20, 147, 0.5), rgba(138, 43, 226, 0.5));
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 20px rgba(255, 20, 147, 0.2);
+            }
+            100% {
+                box-shadow: 0 0 40px rgba(255, 20, 147, 0.5);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas"></canvas>
+
+    <!-- Intro overlay -->
+    <div class="intro-overlay" id="introOverlay">
+        <h1 class="intro-title">ARTHUR CHEN</h1>
+        <p class="intro-subtitle">Lo-Fi Music & Animation Generator</p>
+        <button class="pulse-btn" onclick="startApp()">✨ 進入深夜城市</button>
+    </div>
+
+    <!-- UI Overlay Controls -->
+    <div class="ui-container">
+        <div class="status-board" id="statusBoard">
+            🎧 正在生成 Lo-Fi 音軌 ...
+        </div>
+        <div class="controls">
+            <button class="btn btn-generate" onclick="generateNewLoop()">
+                <span>✨ 產生 30 秒循環</span>
+            </button>
+            <button class="btn btn-stop" onclick="stopMusic()">
+                <span>⏹ 停止</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 視覺與動畫狀態管理 ---
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        let animationFrameId = null;
+        let isPlaying = false;
+        let globalTime = 0;
+
+        // 視覺元素資料庫
+        let stars = [];
+        let buildings = [];
+        let rainParticles = [];
+        let leafParticles = [];
+        let dustParticles = [];
+        let moon = { x: 0, y: 0, r: 60 };
+        let highestBuildingIdx = -1;
+        let transitionAlpha = 0;
+        let transitionState = 'idle'; // 'idle', 'fadeOut', 'fadeIn'
+
+        // 音樂分析器 (Audio-Visual Sync)
+        let totalVolumeMeter = null;
+        let kickMeter = null;
+        let volumeValue = 0;
+        let kickValue = 0;
+
+        // --- 音樂狀態與樂器變數 ---
+        let isAudioInitialized = false;
+        let synthChords = null;
+        let synthBass = null;
+        let synthMelody = null;
+        let drumKick = null;
+        let drumSnare = null;
+        let drumHihat = null;
+        let vinylNoise = null;
+        
+        let scheduledEvents = [];
+        let scheduledBarsCount = 0; // 追蹤目前已經排程到第幾個小節
+
+        // 爵士和弦庫 (7和弦與9和弦，適合 Lo-Fi)
+        const chordProgressions = [
+            // Progression 1: ii-V-I-VI in C / Am (溫柔且稍微憂鬱)
+            [
+                { notes: ["D3", "F3", "A3", "C4", "E4"], name: "Dm9" },
+                { notes: ["G3", "B3", "D4", "F4", "A4"], name: "G9" },
+                { notes: ["C3", "E3", "G3", "B3", "D4"], name: "Cmaj9" },
+                { notes: ["A2", "C#3", "E3", "G3", "C4"], name: "A7alt" }
+            ],
+            // Progression 2: IV-V-iii-vi (Lo-Fi 經典，懷舊感)
+            [
+                { notes: ["F3", "A3", "C4", "E4"], name: "Fmaj7" },
+                { notes: ["G3", "B3", "D4", "F4"], name: "G7" },
+                { notes: ["E3", "G3", "B3", "D4"], name: "Em7" },
+                { notes: ["A2", "C3", "E3", "G3"], name: "Am7" }
+            ],
+            // Progression 3: Neo-Soul vibe (富麗的和弦)
+            [
+                { notes: ["Bb2", "D3", "F3", "A3", "C4"], name: "Bbmaj9" },
+                { notes: ["A2", "C3", "E3", "G3", "B3"], name: "Am9" },
+                { notes: ["G2", "Bb3", "D4", "F4", "A4"], name: "Gm9" },
+                { notes: ["C3", "E3", "G3", "Bb3", "D4"], name: "C9" }
+            ],
+            // Progression 4: Minor romantic vibe
+            [
+                { notes: ["F3", "A3", "C4", "E4"], name: "Fmaj7" },
+                { notes: ["E3", "G#3", "B3", "D4"], name: "E7#9" },
+                { notes: ["A2", "C3", "E3", "G3", "B3"], name: "Am9" },
+                { notes: ["G2", "B3", "D4", "F4"], name: "G7" }
+            ]
+        ];
+
+        // 旋律可用音階 (Dorian / 五聲音階，能與和弦完美融合)
+        const scaleNotes = ["C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6"];
+
+        // 監聽視窗縮放
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            initializeScenery(); // 縮放時重新調整建築物分佈，確保滿版
+        });
+
+        // 1. 初始化視覺風景
+        function initializeScenery() {
+            // 月亮位置固定在右上角
+            moon.x = width * 0.8;
+            moon.y = height * 0.2;
+            moon.r = Math.min(width, height) * 0.07;
+            if (moon.r < 40) moon.r = 40;
+
+            // 初始化星星 (60 - 80 顆)
+            stars = [];
+            const numStars = Math.floor(60 + Math.random() * 20);
+            for (let i = 0; i < numStars; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height * 0.6, // 星星主要分佈在上半部
+                    r: Math.random() * 1.5 + 0.5,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.01 + Math.random() * 0.03
+                });
+            }
+
+            // 初始化建築物群 (三層景深：後、中、前)
+            buildings = [];
+            
+            // 後景建築物 (偏矮，顏色最淡)
+            createBuildingLayer(12, height * 0.4, height * 0.7, '#0c0a1e', 0);
+            // 中景建築物 (中等高度)
+            createBuildingLayer(10, height * 0.3, height * 0.65, '#120f2b', 1);
+            // 前景建築物 (偏高，最深色，霓虹招牌在此層)
+            createBuildingLayer(8, height * 0.25, height * 0.6, '#171436', 2);
+
+            // 隨機選取一棟前景(layer=2)的大樓頂端掛上招牌，確保不被遮擋且呈現隨機分佈
+            const foregroundIndices = [];
+            buildings.forEach((b, idx) => {
+                // 排除最左和最右邊緣的建築物，以防招牌畫到螢幕外
+                if (b.layer === 2 && b.x > width * 0.1 && b.x + b.w < width * 0.9) {
+                    foregroundIndices.push(idx);
+                }
+            });
+            
+            if (foregroundIndices.length > 0) {
+                highestBuildingIdx = foregroundIndices[Math.floor(Math.random() * foregroundIndices.length)];
+            } else {
+                // 退路方案：隨機挑選任意前景建築
+                const allForegroundIndices = [];
+                buildings.forEach((b, idx) => {
+                    if (b.layer === 2) allForegroundIndices.push(idx);
+                });
+                highestBuildingIdx = allForegroundIndices[Math.floor(Math.random() * allForegroundIndices.length)];
+            }
+
+            // 初始化粒子系統
+            // 雨滴
+            rainParticles = [];
+            for (let i = 0; i < 120; i++) {
+                rainParticles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height - height,
+                    len: 10 + Math.random() * 15,
+                    speed: 6 + Math.random() * 6,
+                    angle: 1.5 + Math.random() * 0.1 // 微微向右下傾斜
+                });
+            }
+
+            // 落葉
+            leafParticles = [];
+            const leafColors = ['#8a3a1b', '#b35d1e', '#a8731d', '#c2921b'];
+            for (let i = 0; i < 20; i++) {
+                leafParticles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height - height,
+                    size: 6 + Math.random() * 8,
+                    speedY: 0.8 + Math.random() * 1.2,
+                    speedX: 0.2 + Math.random() * 0.5,
+                    rotation: Math.random() * Math.PI * 2,
+                    rotationSpeed: 0.01 + Math.random() * 0.03,
+                    phase: Math.random() * Math.PI * 2,
+                    phaseSpeed: 0.02 + Math.random() * 0.03,
+                    color: leafColors[Math.floor(Math.random() * leafColors.length)]
+                });
+            }
+
+            // 發光塵埃
+            dustParticles = [];
+            for (let i = 0; i < 35; i++) {
+                dustParticles.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: Math.random() * 2 + 1,
+                    alpha: 0.2 + Math.random() * 0.6,
+                    speedX: (Math.random() - 0.5) * 0.3,
+                    speedY: -0.1 - Math.random() * 0.3,
+                    phase: Math.random() * Math.PI * 2,
+                    phaseSpeed: 0.01 + Math.random() * 0.02
+                });
+            }
+        }
+
+        // 輔助生成建築物層的函數
+        function createBuildingLayer(count, minH, maxH, color, layerIndex) {
+            const buildingWidth = width / (count - 2);
+            for (let i = 0; i < count; i++) {
+                const w = buildingWidth * (0.8 + Math.random() * 0.6);
+                const h = minH + Math.random() * (maxH - minH);
+                // 均勻分佈，帶有隨機重疊
+                const x = (i - 0.5) * buildingWidth + (Math.random() - 0.5) * 30;
+                
+                // 生成窗戶
+                const windows = [];
+                // 只有中景、前景有窗戶
+                if (layerIndex > 0) {
+                    const winRows = Math.floor(h / 35);
+                    const winCols = Math.floor(w / 25);
+                    const startX = 6;
+                    const startY = 15;
+                    const winW = 8;
+                    const winH = 14;
+
+                    for (let r = 0; r < winRows - 1; r++) {
+                        for (let c = 0; c < winCols - 1; c++) {
+                            // 70% 機率這個窗戶是開著燈的
+                            if (Math.random() < 0.7) {
+                                windows.push({
+                                    rx: startX + c * 22 + (Math.random() - 0.5) * 2,
+                                    ry: startY + r * 30,
+                                    w: winW,
+                                    h: winH,
+                                    phase: Math.random() * Math.PI * 2,
+                                    blinkSpeed: 0.01 + Math.random() * 0.03,
+                                    // 大多數是黃/橘色，極少數是帶有藍紫色調的奇幻色彩
+                                    color: Math.random() < 0.93 ? 
+                                           `hsla(${35 + Math.random() * 15}, 100%, 70%, ` : 
+                                           `hsla(${260 + Math.random() * 40}, 90%, 75%, `
+                                });
+                            }
+                        }
+                    }
+                }
+
+                buildings.push({
+                    x: x,
+                    y: height - h,
+                    w: w,
+                    h: h,
+                    color: color,
+                    layer: layerIndex,
+                    windows: windows
+                });
+            }
+        }
+
+        // 2. 音訊元件初始化 (Tone.js)
+        function initAudio() {
+            if (isAudioInitialized) return;
+
+            // 建立黑膠唱片的劈啪背景雜音 (Brown Noise + Bandpass Filter)
+            const noise = new Tone.Noise("brown");
+            const noiseFilter = new Tone.Filter({
+                type: "bandpass",
+                frequency: 800,
+                Q: 2
+            });
+            const noiseVolume = new Tone.Gain(0.06); // 保持適度低調背景聲
+            noise.chain(noiseFilter, noiseVolume, Tone.Destination);
+            vinylNoise = { noise, noiseVolume };
+
+            // 另外建立一個黑膠刮痕/劈啪感脈衝 (Vinyl Crackle Synthesizer)
+            // 透過極短且隨機的頻率脈衝模擬唱針刮擦
+            const crackleSynth = new Tone.NoiseSynth({
+                noise: { type: "pink" },
+                envelope: {
+                    attack: 0.001,
+                    decay: 0.01,
+                    sustain: 0,
+                    release: 0.01
+                }
+            });
+            const crackleFilter = new Tone.Filter({
+                type: "highpass",
+                frequency: 3000
+            });
+            const crackleGain = new Tone.Gain(0.08).toDestination();
+            crackleSynth.chain(crackleFilter, crackleGain);
+
+            // 每隔隨機時間觸發一次唱針劈啪聲
+            function triggerCrackle() {
+                if (isPlaying) {
+                    crackleSynth.triggerAttackRelease(0.01);
+                }
+                setTimeout(triggerCrackle, 500 + Math.random() * 4500);
+            }
+            triggerCrackle();
+
+            // 空間 Reverb 與 Delay (Lofi 音質的基石)
+            const globalReverb = new Tone.Reverb({
+                decay: 3.5,
+                wet: 0.35,
+                preDelay: 0.05
+            }).toDestination();
+
+            const globalDelay = new Tone.FeedbackDelay({
+                delayTime: "3.8n",
+                feedback: 0.3,
+                wet: 0.2
+            }).connect(globalReverb);
+
+            // 用於音畫同步的分析器
+            totalVolumeMeter = new Tone.Meter();
+            kickMeter = new Tone.Meter();
+            
+            // 將輸出接入分析器
+            Tone.Destination.connect(totalVolumeMeter);
+
+            // --- 樂器 1: 和弦 (PolySynth) ---
+            // 加上 Vibrato (顫音) 模擬卡帶帶來的 pitch 抖動效果 (Wow and Flutter)
+            const wowFlutter = new Tone.Vibrato({
+                frequency: 4.5,
+                depth: 0.15,
+                wet: 0.8
+            });
+
+            // Lofi 濾波器：低通，削減刺耳的高頻
+            const chordFilter = new Tone.Filter({
+                type: "lowpass",
+                frequency: 950,
+                Q: 1
+            });
+
+            synthChords = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "triangle" }, // 三角波音色柔和
+                envelope: {
+                    attack: 0.3,
+                    decay: 0.4,
+                    sustain: 0.75,
+                    release: 1.8
+                }
+            });
+            
+            // 連接鏈: PolySynth -> Vibrato -> Lowpass Filter -> Delay/Reverb
+            synthChords.chain(wowFlutter, chordFilter, globalDelay);
+            synthChords.volume.value = -9;
+
+            // --- 樂器 2: 貝斯 (MonoSynth) ---
+            const bassFilter = new Tone.Filter({
+                type: "lowpass",
+                frequency: 180
+            });
+            synthBass = new Tone.MonoSynth({
+                oscillator: { type: "sawtooth" },
+                filter: { Q: 1, type: "lowpass", frequency: 200 },
+                envelope: {
+                    attack: 0.05,
+                    decay: 0.3,
+                    sustain: 0.8,
+                    release: 0.8
+                },
+                filterEnvelope: {
+                    attack: 0.05,
+                    decay: 0.2,
+                    sustain: 0.5,
+                    baseFrequency: 100,
+                    octaves: 1.5
+                }
+            });
+            synthBass.chain(bassFilter, Tone.Destination);
+            synthBass.volume.value = -8;
+
+            // --- 樂器 3: 隨機主旋律 (Synth) ---
+            // 帶有更重空間感的旋律樂器
+            const melodyDelay = new Tone.FeedbackDelay({
+                delayTime: "4.8n",
+                feedback: 0.45,
+                wet: 0.35
+            }).connect(globalReverb);
+
+            const melodyFilter = new Tone.Filter({
+                type: "lowpass",
+                frequency: 1300
+            });
+
+            synthMelody = new Tone.Synth({
+                oscillator: { type: "sine" }, // 正弦波最純淨，適合搭配重 Delay 做出空靈感
+                envelope: {
+                    attack: 0.15,
+                    decay: 0.25,
+                    sustain: 0.6,
+                    release: 1.0
+                }
+            });
+            synthMelody.chain(melodyFilter, melodyDelay);
+            synthMelody.volume.value = -12;
+
+            // --- 樂器 4: Lofi 鼓組 ---
+            // 大鼓 Kick
+            drumKick = new Tone.MembraneSynth({
+                envelope: {
+                    attack: 0.001,
+                    decay: 0.18,
+                    sustain: 0,
+                    release: 0.15
+                }
+            });
+            // 大鼓接入 Kick 分析器，以便畫面動態同步
+            drumKick.chain(kickMeter, Tone.Destination);
+            drumKick.volume.value = -2;
+
+            // 小鼓 Snare (使用 Pink Noise 模擬沙沙的低保真軍鼓)
+            drumSnare = new Tone.NoiseSynth({
+                noise: { type: "pink" },
+                envelope: {
+                    attack: 0.002,
+                    decay: 0.12,
+                    sustain: 0,
+                    release: 0.1
+                }
+            });
+            const snareFilter = new Tone.Filter({
+                type: "bandpass",
+                frequency: 1100,
+                Q: 1.5
+            });
+            drumSnare.chain(snareFilter, Tone.Destination);
+            drumSnare.volume.value = -8;
+
+            // Hihat 鈸
+            drumHihat = new Tone.NoiseSynth({
+                noise: { type: "white" },
+                envelope: {
+                    attack: 0.001,
+                    decay: 0.025,
+                    sustain: 0,
+                    release: 0.02
+                }
+            });
+            const hatFilter = new Tone.Filter({
+                type: "highpass",
+                frequency: 7000
+            });
+            const hatVolume = new Tone.Gain(0.035); // Hihat 不能太吵，點綴即可
+            drumHihat.chain(hatFilter, hatVolume, Tone.Destination);
+
+            // 設定 BPM
+            Tone.Transport.bpm.value = 80;
+            isAudioInitialized = true;
+        }
+
+        // 3. 核心：隨機生成 30 秒 (10 小節) 的無縫音樂邏輯
+        // 使用排程機制預先加載，防止卡頓與爆音
+        function scheduleMusicSegment(startBar, lengthInBars) {
+            // 隨機選擇一組和弦進程
+            const progIndex = Math.floor(Math.random() * chordProgressions.length);
+            const progression = chordProgressions[progIndex];
+            
+            // 隨機決定這 30 秒週期的主旋律密度與節奏 Swing
+            const melodyChance = 0.15 + Math.random() * 0.25; // 15% 到 40% 的音符觸發率
+            const melodyLengthMode = Math.random() < 0.5 ? 'short' : 'long'; // 偏好短音或長延音
+            const hasExtraHihatSwing = Math.random() < 0.6; // 是否增加 Hihat 搖擺感
+
+            // 在 10 小節的範圍內進行音符排程
+            for (let b = 0; b < lengthInBars; b++) {
+                const currentBar = startBar + b;
+                
+                // 1. 和弦與貝斯排程 (每 2 小節更換一個和弦，10 小節共 5 次和弦切換)
+                const chordIdx = Math.floor(b / 2) % progression.length;
+                const activeChord = progression[chordIdx];
+                
+                const chordTime = `${currentBar}:0:0`;
+                
+                // 排程和弦 (PolySynth)
+                const chordTrigger = Tone.Transport.schedule((time) => {
+                    // 精確在播放當下更新 UI 狀態欄，解決時間差問題！
+                    Tone.Draw.schedule(() => {
+                        updateUIStatus(`🎵 正在播放：[ ${activeChord.name} ] &nbsp;&nbsp;進程：[ ${progression.map(c => c.name).join(' ➔ ')} ]`);
+                    }, time);
+
+                    // 慢半拍的吉他琶音感
+                    activeChord.notes.forEach((note, index) => {
+                        const strumDelay = index * 0.02 + Math.random() * 0.03;
+                        synthChords.triggerAttackRelease(note, "2m", time + strumDelay);
+                    });
+                }, chordTime);
+                scheduledEvents.push(chordTrigger);
+
+                // 排程貝斯根音 (MonoSynth)
+                const rootNote = activeChord.notes[0];
+                const bassNote = rootNote.replace(/(\d)/, (match) => parseInt(match) - 1);
+                
+                const bassTrigger = Tone.Transport.schedule((time) => {
+                    synthBass.triggerAttackRelease(bassNote, "1m", time);
+                    if (Math.random() < 0.5) {
+                        const syncopatedTime = time + Tone.Time("2n").toSeconds();
+                        synthBass.triggerAttackRelease(bassNote, "8n", syncopatedTime, 0.4);
+                    }
+                }, chordTime);
+                scheduledEvents.push(bassTrigger);
+
+                // 2. 鼓組節奏排程
+                for (let beat = 0; beat < 4; beat++) {
+                    const beatTime = `${currentBar}:${beat}:0`;
+                    
+                    const hatTrigger1 = Tone.Transport.schedule((time) => {
+                        drumHihat.volume.value = -12 + (Math.random() - 0.5) * 4;
+                        drumHihat.triggerAttack(time);
+                    }, `${currentBar}:${beat}:0`);
+                    
+                    const hatTrigger2 = Tone.Transport.schedule((time) => {
+                        drumHihat.volume.value = -18 + (Math.random() - 0.5) * 4;
+                        const swingDelay = (hasExtraHihatSwing ? 0.025 : 0.015) + Math.random() * 0.01;
+                        drumHihat.triggerAttack(time + swingDelay);
+                    }, `${currentBar}:${beat}:2`);
+
+                    scheduledEvents.push(hatTrigger1, hatTrigger2);
+
+                    if (beat === 1 || beat === 3) {
+                        const snareTrigger = Tone.Transport.schedule((time) => {
+                            const layBack = 0.015 + Math.random() * 0.025;
+                            drumSnare.triggerAttack(time + layBack);
+                        }, beatTime);
+                        scheduledEvents.push(snareTrigger);
+                    }
+
+                    if (beat === 0) {
+                        const kickTrigger = Tone.Transport.schedule((time) => {
+                            drumKick.triggerAttack("C1", time);
+                        }, beatTime);
+                        scheduledEvents.push(kickTrigger);
+                    }
+                    
+                    if (beat === 2) {
+                        if (Math.random() < 0.65) {
+                            const kickDelay16th = `${currentBar}:2:2`;
+                            const kickTrigger2 = Tone.Transport.schedule((time) => {
+                                drumKick.triggerAttack("C1", time);
+                            }, kickDelay16th);
+                            scheduledEvents.push(kickTrigger2);
+                        }
+                    }
+                }
+
+                // 3. 隨機主旋律排程 (Melody Synth)
+                for (let beat = 0; beat < 4; beat++) {
+                    for (let step16 = 0; step16 < 4; step16 += 2) {
+                        if (Math.random() < melodyChance) {
+                            const melodyTime = `${currentBar}:${beat}:${step16}`;
+                            const randomNote = scaleNotes[Math.floor(Math.random() * scaleNotes.length)];
+                            
+                            let randomLength;
+                            if (melodyLengthMode === 'short') {
+                                randomLength = Math.random() < 0.7 ? "8n" : "4n";
+                            } else {
+                                randomLength = Math.random() < 0.4 ? "4n" : (Math.random() < 0.7 ? "4n." : "2n");
+                            }
+
+                            const melodyTrigger = Tone.Transport.schedule((time) => {
+                                synthMelody.triggerAttackRelease(randomNote, randomLength, time);
+                            }, melodyTime);
+                            scheduledEvents.push(melodyTrigger);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 音訊與排程循環守護器 (Guard)
+        // 每 10 小節會觸發一次，用來排程下一個 10 小節 (30秒) 的內容，達到「無縫循環」
+        // 並於每 30 秒結束時觸發轉場特效與重新生成大樓和招牌
+        let daemonIntervalId = null;
+
+        function triggerFadeOut() {
+            transitionState = 'fadeOut';
+        }
+
+        function triggerSceneSwap() {
+            initializeScenery();
+            transitionState = 'fadeIn';
+        }
+
+        function startMusicDaemon() {
+            if (daemonIntervalId) clearInterval(daemonIntervalId);
+            
+            // 第一次啟動：同時排程第一個週期 (0-10 小節) 與第二個週期 (10-20 小節)
+            scheduledBarsCount = 0;
+            scheduleMusicSegment(0, 10);
+            scheduleMusicSegment(10, 10);
+            scheduledBarsCount = 20;
+
+            let cycleCount = 0; // 週期計數，用來在正確的 Transport 時間點加載音符，避免 AudioContext 全域時間干擾
+
+            // 在 Tone.js 中使用 scheduleRepeat，每 10 小節（30秒，80 BPM下）執行一次，極為精確！
+            const daemonEvent = Tone.Transport.scheduleRepeat((time) => {
+                // 只有在第二個週期開始時 (cycleCount > 0)，才排程下下一個 10 小節 (20-30 小節...)
+                if (cycleCount > 0) {
+                    scheduleMusicSegment(scheduledBarsCount, 10);
+                    scheduledBarsCount += 10;
+                }
+
+                // 排程轉場動畫
+                // 1. 在此 30 秒週期結束前 1.5 秒開始淡出
+                const fadeOutTime = time + 28.5;
+                Tone.Draw.schedule(() => {
+                    triggerFadeOut();
+                }, fadeOutTime);
+
+                // 2. 在 30 秒整點時重新生成大樓、星星與隨機招牌位置，並開始淡入
+                const transitionTime = time + 30.0;
+                Tone.Draw.schedule(() => {
+                    triggerSceneSwap();
+                }, transitionTime);
+
+                cycleCount++;
+            }, "10m");
+
+            scheduledEvents.push(daemonEvent);
+        }
+
+        // 4. UI 按鈕觸發器
+        async function startApp() {
+            const intro = document.getElementById('introOverlay');
+            intro.style.opacity = 0;
+            setTimeout(() => {
+                intro.style.display = 'none';
+            }, 1000);
+
+            // 初始化 Canvas 視覺
+            initializeScenery();
+            // 開始 Canvas 動畫渲染
+            if (!animationFrameId) {
+                render();
+            }
+        }
+
+        async function generateNewLoop() {
+            // 初始化/啟動音訊 context
+            await Tone.start();
+            initAudio();
+
+            // 若原本就在播放，先停止舊的 Transport，清除排程
+            stopMusicEventsOnly();
+
+            isPlaying = true;
+            document.getElementById('statusBoard').classList.add('visible');
+            updateUIStatus("✨ 正在生成 30 秒無縫循環音軌...");
+
+            // 啟動唱片雜音
+            vinylNoise.noise.start();
+            vinylNoise.noiseVolume.gain.rampTo(0.06, 1);
+
+            // 開始排程與啟動守護進程
+            startMusicDaemon();
+
+            // 啟動 Tone.js 播放器
+            Tone.Transport.start();
+
+            // 確保動畫在運行
+            if (!animationFrameId) {
+                render();
+            }
+        }
+
+        function stopMusicEventsOnly() {
+            Tone.Transport.stop();
+            // 顯式重設播放位置為 0，避免 Tone.js 播放軸時間殘留導致下次排程失效
+            Tone.Transport.position = 0;
+            Tone.Transport.seconds = 0;
+            
+            // 清除所有已排程的音符與控制事件
+            scheduledEvents.forEach(id => Tone.Transport.clear(id));
+            scheduledEvents = [];
+            scheduledBarsCount = 0;
+
+            if (vinylNoise) {
+                vinylNoise.noiseVolume.gain.rampTo(0, 0.5);
+                setTimeout(() => {
+                    if (!isPlaying && vinylNoise) {
+                        vinylNoise.noise.stop();
+                    }
+                }, 500);
+            }
+        }
+
+        function stopMusic() {
+            isPlaying = false;
+            stopMusicEventsOnly();
+            updateUIStatus("⏹ 播放已停止");
+            
+            // 重置轉場狀態，確保畫面不會被黑色遮罩卡住
+            transitionState = 'idle';
+            transitionAlpha = 0;
+            
+            // 3秒後隱藏狀態列
+            setTimeout(() => {
+                if (!isPlaying) {
+                    document.getElementById('statusBoard').classList.remove('visible');
+                }
+            }, 3000);
+        }
+
+        function updateUIStatus(text) {
+            const sb = document.getElementById('statusBoard');
+            // 將和弦名稱標記為粉紅色霓虹效果
+            let formattedText = text.replace(/\[(.*?)\]/g, '<span class="status-chord">$1</span>');
+            sb.innerHTML = formattedText;
+        }
+
+
+        // 5. Canvas 渲染循環與視覺特效繪製
+        function render() {
+            globalTime += 0.01;
+
+            // 取得音訊分析器數值 (用於音畫同步)
+            if (isAudioInitialized && isPlaying) {
+                // 獲取總體音量 (dB 轉 0 到 1 的範圍)
+                const db = totalVolumeMeter.getValue();
+                const volumeNormalized = Math.max(0, (db + 40) / 40); // 假設最低約 -40dB
+                volumeValue = volumeValue * 0.8 + volumeNormalized * 0.2; // 阻尼平滑
+
+                // 獲取大鼓能量 (頻率較低，專門用來抓 Kick 的拍子)
+                const kickDb = kickMeter.getValue();
+                const kickNormalized = Math.max(0, (kickDb + 35) / 35);
+                kickValue = kickValue * 0.7 + kickNormalized * 0.3;
+            } else {
+                volumeValue = volumeValue * 0.95;
+                kickValue = kickValue * 0.95;
+            }
+
+            // 5.1 繪製漸層夜空
+            // 隨音樂大鼓 (kickValue) 的撞擊，夜空背景有些微的紫紅色擴散，增強沉浸感
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+            const skyColorStart = blendColor('#050515', '#1d0c2e', kickValue * 0.15);
+            const skyColorEnd = blendColor('#0e071a', '#2d083c', kickValue * 0.1);
+            
+            skyGrad.addColorStop(0, skyColorStart);
+            skyGrad.addColorStop(0.7, skyColorEnd);
+            skyGrad.addColorStop(1, '#05020a');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 5.2 繪製星星 (帶有獨立閃爍)
+            ctx.shadowBlur = 0; // 重置陰影
+            stars.forEach(star => {
+                star.phase += star.speed;
+                // 星星亮度 = 基礎閃爍 + 微幅音量抖動
+                const starAlpha = (Math.sin(star.phase) * 0.4 + 0.6) * (0.7 + volumeValue * 0.3);
+                ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha})`;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 5.3 繪製發光月亮
+            // 月球有非常緩慢的微幅上下浮動效果
+            const moonYOffset = Math.sin(globalTime * 0.3) * 6;
+            const moonCurY = moon.y + moonYOffset;
+            
+            ctx.save();
+            ctx.shadowColor = 'rgba(255, 240, 210, 0.4)';
+            ctx.shadowBlur = 30 + kickValue * 25; // 隨大鼓重低音膨脹發光
+
+            const moonGrad = ctx.createRadialGradient(
+                moon.x, moonCurY, moon.r * 0.2, 
+                moon.x, moonCurY, moon.r
+            );
+            moonGrad.addColorStop(0, 'rgba(255, 255, 245, 1)');
+            moonGrad.addColorStop(0.5, 'rgba(255, 240, 200, 0.85)');
+            moonGrad.addColorStop(1, 'rgba(255, 230, 180, 0)');
+            
+            ctx.fillStyle = moonGrad;
+            ctx.beginPath();
+            ctx.arc(moon.x, moonCurY, moon.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 5.4 繪製建築物 (後景 -> 中景 -> 前景)
+            buildings.forEach((b, idx) => {
+                ctx.shadowBlur = 0; // 建築物輪廓不加發光
+                ctx.fillStyle = b.color;
+                ctx.fillRect(b.x, b.y, b.w, b.h);
+
+                // 繪製窗戶呼吸燈
+                if (b.windows && b.windows.length > 0) {
+                    b.windows.forEach(w => {
+                        w.phase += w.blinkSpeed;
+                        // 呼吸燈公式 (Sine Wave) + 隨音樂總音量微幅起伏
+                        const winAlpha = (Math.sin(w.phase) * 0.45 + 0.55) * (0.6 + volumeValue * 0.4);
+                        
+                        ctx.fillStyle = w.color + `${winAlpha})`;
+                        ctx.fillRect(b.x + w.rx, b.y + w.ry, w.w, w.h);
+                    });
+                }
+
+                // 5.5 繪製粉紅色霓虹招牌 (掛在前景最高的建築物頂部)
+                if (idx === highestBuildingIdx) {
+                    drawNeonSign(b);
+                }
+            });
+
+            // 5.6 粒子系統渲染
+            // 1. 雨滴 (後層)
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = `rgba(160, 180, 220, ${0.12 + volumeValue * 0.08})`; // 隨音樂變清晰
+            ctx.lineWidth = 1;
+            rainParticles.forEach(p => {
+                // 大鼓擊中時，雨滴速度有些微的推力
+                const curSpeed = p.speed * (1 + kickValue * 0.3);
+                p.y += curSpeed;
+                p.x += curSpeed * Math.cos(p.angle);
+
+                // 重置邊界
+                if (p.y > height || p.x > width) {
+                    p.y = -p.len;
+                    p.x = Math.random() * width;
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x + p.len * Math.cos(p.angle), p.y + p.len);
+                ctx.stroke();
+            });
+
+            // 2. 發光微小塵埃 (中層)
+            dustParticles.forEach(p => {
+                p.phase += p.phaseSpeed;
+                p.y += p.speedY * (1 + volumeValue * 0.5);
+                p.x += p.speedX + Math.sin(p.phase) * 0.15;
+
+                if (p.y < 0) {
+                    p.y = height;
+                    p.x = Math.random() * width;
+                }
+
+                // 塵埃帶有微弱發光與飄逸感
+                ctx.save();
+                ctx.shadowColor = 'rgba(255, 255, 200, 0.6)';
+                ctx.shadowBlur = 6;
+                ctx.fillStyle = `rgba(255, 255, 220, ${p.alpha * (0.5 + Math.sin(p.phase) * 0.3)})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 3. 落葉 (最前層)
+            leafParticles.forEach(p => {
+                p.phase += p.phaseSpeed;
+                p.y += p.speedY * (1 + kickValue * 0.4); // 隨鼓點飄動加快
+                p.x += Math.sin(p.phase) * 0.8;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y > height) {
+                    p.y = -20;
+                    p.x = Math.random() * width;
+                }
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation);
+                ctx.fillStyle = p.color;
+                
+                // 繪製一片簡單的橢圓葉子
+                ctx.beginPath();
+                ctx.ellipse(0, 0, p.size, p.size * 0.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 葉柄
+                ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-p.size, 0);
+                ctx.lineTo(p.size, 0);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // 5.7 繪製轉場過渡遮罩 (Fade out / Fade in)
+            if (transitionState === 'fadeOut') {
+                transitionAlpha += 0.04; // 漸變速度
+                if (transitionAlpha >= 1) {
+                    transitionAlpha = 1;
+                }
+            } else if (transitionState === 'fadeIn') {
+                transitionAlpha -= 0.04; // 漸變速度
+                if (transitionAlpha <= 0) {
+                    transitionAlpha = 0;
+                    transitionState = 'idle';
+                }
+            }
+
+            if (transitionAlpha > 0) {
+                ctx.fillStyle = `rgba(5, 5, 18, ${transitionAlpha})`;
+                ctx.fillRect(0, 0, width, height);
+            }
+
+            // 繼續動畫循環
+            animationFrameId = requestAnimationFrame(render);
+        }
+
+        // 輔助繪製：粉紅霓虹燈招牌 "ARTHUR CHEN"
+        function drawNeonSign(b) {
+            const signW = 160;
+            const signH = 65;
+            // 置中放置在建築物頂部
+            const signX = b.x + b.w / 2 - signW / 2;
+            const signY = b.y - signH - 15; // 懸空 15px
+
+            // 1. 繪製兩根鐵絲支撐架
+            ctx.strokeStyle = '#080615';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(b.x + b.w / 2 - 40, b.y);
+            ctx.lineTo(b.x + b.w / 2 - 40, signY + signH);
+            ctx.moveTo(b.x + b.w / 2 + 40, b.y);
+            ctx.lineTo(b.x + b.w / 2 + 40, signY + signH);
+            ctx.stroke();
+
+            // 2. 模擬霓虹招牌的不穩定閃爍 (Flicker)
+            // 隨機 (約 2% 機率) 產生微弱的閃爍，或在音樂大鼓敲擊 (kickValue) 時強力發光
+            let flickerAlpha = 0.95;
+            if (Math.random() < 0.02) {
+                flickerAlpha = 0.3 + Math.random() * 0.4; // 隨機暗淡一下
+            }
+            // 隨 Kick 音量提升亮度
+            flickerAlpha = Math.min(1.0, flickerAlpha + kickValue * 0.2);
+
+            // 3. 繪製外層霓虹框
+            ctx.save();
+            ctx.strokeStyle = `rgba(255, 20, 147, ${flickerAlpha})`;
+            ctx.lineWidth = 3;
+            ctx.shadowColor = 'rgba(255, 20, 147, 0.9)';
+            ctx.shadowBlur = 15 + kickValue * 15; // 外框發光
+            
+            // 圓角矩形框
+            ctx.beginPath();
+            roundRect(ctx, signX, signY, signW, signH, 10);
+            ctx.stroke();
+            ctx.restore();
+
+            // 4. 繪製霓虹文字 "ARTHUR" 與 "CHEN" (雙層發光法，製造極佳的 3D 霓虹燈管感)
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // 4.1 底層：大面積粉紅色霓虹光暈
+            ctx.font = '800 19px "Outfit", sans-serif';
+            ctx.fillStyle = `rgba(255, 20, 147, ${flickerAlpha})`;
+            ctx.shadowColor = 'rgba(255, 20, 147, 1)';
+            ctx.shadowBlur = 18 + kickValue * 12;
+            ctx.fillText("ARTHUR", signX + signW / 2, signY + 22);
+            ctx.fillText("CHEN", signX + signW / 2, signY + 44);
+
+            // 4.2 頂層：核心白色高亮燈管 (亮白色與極淺粉紅，使霓虹燈看起來更立體逼真)
+            ctx.fillStyle = `rgba(255, 230, 245, ${flickerAlpha + 0.1})`;
+            ctx.shadowColor = 'rgba(255, 255, 255, 1)';
+            ctx.shadowBlur = 3;
+            ctx.fillText("ARTHUR", signX + signW / 2, signY + 22);
+            ctx.fillText("CHEN", signX + signW / 2, signY + 44);
+            
+            ctx.restore();
+        }
+
+        // 圓角矩形繪製輔助工具
+        function roundRect(ctx, x, y, width, height, radius) {
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+        }
+
+        // 色彩混合輔助工具 (十六進位色彩插值混合，用於大鼓敲擊時的背景色彩律動)
+        function blendColor(color1, color2, weight) {
+            const r1 = parseInt(color1.substring(1, 3), 16);
+            const g1 = parseInt(color1.substring(3, 5), 16);
+            const b1 = parseInt(color1.substring(5, 7), 16);
+
+            const r2 = parseInt(color2.substring(1, 3), 16);
+            const g2 = parseInt(color2.substring(3, 5), 16);
+            const b2 = parseInt(color2.substring(5, 7), 16);
+
+            const r = Math.round(r1 + (r2 - r1) * weight);
+            const g = Math.round(g1 + (g2 - g1) * weight);
+            const b = Math.round(b1 + (b2 - b1) * weight);
+
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+    </script>
+</body>
+</html>

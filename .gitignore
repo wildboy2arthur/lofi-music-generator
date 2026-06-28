@@ -1,0 +1,9 @@
+# Gemini/Agent configurations
+.gemini/
+.agents/
+.vscode/
+
+# OS temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
